@@ -172,7 +172,7 @@ def count_missing_latest_digests() -> int:
     )
 
 
-def backfill_all_missing_latest_digests(batch_size: int = 200) -> dict:
+def backfill_all_missing_latest_digests(batch_size: int = 2000) -> dict:
     totals = {"processed": 0, "backfilled": 0, "conflicts": 0}
 
     while True:

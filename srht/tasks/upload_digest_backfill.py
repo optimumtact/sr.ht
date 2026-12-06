@@ -8,7 +8,7 @@ class BackfillMissingUploadDigests(Task):
 
     def __init__(
         self,
-        batch_size: int = 200,
+        batch_size: int = 2000,
         job: Job | None = None,
         failure_count: int = 0,
     ):
