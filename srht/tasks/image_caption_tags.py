@@ -18,10 +18,15 @@ logger = logging.getLogger(__name__)
 if not os.environ.get("HF_HOME"):
     os.environ["HF_HOME"] = os.path.expanduser("~/.cache/huggingface")
 
+# Runtime task workers should use only pre-cached model artifacts.
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
 _HAS_ML_DEPS: bool | None = None
 _ML_IMPORT_ERROR: str | None = None
 _PIL_IMAGE: Any = None
 _KEYBERT_CLASS: Any = None
+_SENTENCE_TRANSFORMER_CLASS: Any = None
 _AUTO_MODEL_CLASS: Any = None
 _AUTO_TOKENIZER_CLASS: Any = None
 
@@ -97,11 +102,13 @@ class _CaptionTagTaskBase(Task):
         if _MOONDREAM_MODEL is None or _MOONDREAM_TOKENIZER is None:
             _MOONDREAM_MODEL = _AUTO_MODEL_CLASS.from_pretrained(
                 "vikhyatk/moondream2",
+                local_files_only=True,
                 trust_remote_code=True,
                 attn_implementation="eager",
             )
             _MOONDREAM_TOKENIZER = _AUTO_TOKENIZER_CLASS.from_pretrained(
                 "vikhyatk/moondream2",
+                local_files_only=True,
                 trust_remote_code=True,
             )
 
@@ -114,7 +121,11 @@ class _CaptionTagTaskBase(Task):
             raise RuntimeError("ML dependencies are not available")
 
         if _KEYBERT_MODEL is None:
-            _KEYBERT_MODEL = _KEYBERT_CLASS()
+            sentence_model = _SENTENCE_TRANSFORMER_CLASS(
+                "sentence-transformers/all-MiniLM-L6-v2",
+                local_files_only=True,
+            )
+            _KEYBERT_MODEL = _KEYBERT_CLASS(model=sentence_model)
 
         return _KEYBERT_MODEL
 
@@ -131,7 +142,8 @@ class _CaptionTagTaskBase(Task):
 
     def _ensure_ml_dependencies(self) -> bool:
         global _HAS_ML_DEPS, _ML_IMPORT_ERROR
-        global _PIL_IMAGE, _KEYBERT_CLASS, _AUTO_MODEL_CLASS, _AUTO_TOKENIZER_CLASS
+        global _PIL_IMAGE, _KEYBERT_CLASS, _SENTENCE_TRANSFORMER_CLASS
+        global _AUTO_MODEL_CLASS, _AUTO_TOKENIZER_CLASS
 
         if _HAS_ML_DEPS is not None:
             return _HAS_ML_DEPS
@@ -139,10 +151,12 @@ class _CaptionTagTaskBase(Task):
         try:
             from PIL import Image
             from keybert import KeyBERT
+            from sentence_transformers import SentenceTransformer
             from transformers import AutoModelForCausalLM, AutoTokenizer
 
             _PIL_IMAGE = Image
             _KEYBERT_CLASS = KeyBERT
+            _SENTENCE_TRANSFORMER_CLASS = SentenceTransformer
             _AUTO_MODEL_CLASS = AutoModelForCausalLM
             _AUTO_TOKENIZER_CLASS = AutoTokenizer
             _HAS_ML_DEPS = True
@@ -338,7 +352,11 @@ class BatchGenerateImageTags(_CaptionTagTaskBase):
             attempted += 1
             try:
                 uploaded_file = Upload.query.filter(Upload.id == upload_id).one_or_none()
-                if uploaded_file is None or not uploaded_file.caption or not uploaded_file.caption.strip():
+                if (
+                    uploaded_file is None
+                    or not uploaded_file.caption
+                    or not uploaded_file.caption.strip()
+                ):
                     skipped += 1
                     continue
 

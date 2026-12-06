@@ -44,6 +44,29 @@ make dev
 ```
 to spin the project up mounted into a dev container for easy editing.
 
+## Dependency lockfiles
+
+This repository uses two separate uv projects/lockfiles:
+
+- `uv.lock` at the repository root controls the main application/runtime dependencies.
+- `models/uv.lock` controls dependencies used only by the Docker `models-builder` stage when pre-downloading AI models.
+
+This separation prevents routine app dependency updates from forcing model dependency resolution during Docker builds.
+
+To update the main app lockfile:
+
+```bash
+uv lock --upgrade
+```
+
+To update the models-builder lockfile:
+
+```bash
+uv lock --project models
+```
+
+If you change model-only dependencies in `models/pyproject.toml`, regenerate `models/uv.lock` with the command above.
+
 ## Frontend assets
 
 Styles are compiled with the Tailwind CLI during the static build.

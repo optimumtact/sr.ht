@@ -26,8 +26,10 @@ try:
 
     print("Loading KeyBERT model...")
     from keybert import KeyBERT
+    from sentence_transformers import SentenceTransformer
 
-    KeyBERT()
+    embedding_model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+    KeyBERT(model=embedding_model)
     print("✓ KeyBERT cached")
 
     print("\n✓ All models downloaded and cached to /app/models")
