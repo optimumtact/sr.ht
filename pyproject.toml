@@ -17,7 +17,6 @@ dependencies = [
     "pystache",
     "psycopg2-binary",
     "pillow",
-    "moviepy",
     "python-magic",
     "docopt",
     "black",
@@ -30,6 +29,7 @@ dependencies = [
     "sentence-transformers>=6.3.0",
     "torch>=2.5.0",
     "transformers>=5.26.0",
+    "ffmpeg-python>=0.2.0",
 ]
 requires-python = ">=3.13"
 

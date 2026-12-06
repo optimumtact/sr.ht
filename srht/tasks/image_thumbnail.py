@@ -3,8 +3,8 @@ import time
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+import ffmpeg
 import magic
-from moviepy.video.io.VideoFileClip import VideoFileClip
 from PIL import Image
 
 from srht.database import db
@@ -171,10 +171,17 @@ class GenerateImageThumbnail(Task):
         self, uploaded_file_path: Path, thumbnail_file_path: Path, size=(128, 128)
     ) -> Path:
         self.log_message(f"Generating video thumbnail to {thumbnail_file_path}")
-        video = VideoFileClip(uploaded_file_path.as_posix())
-        # Either get the 25th second, or if the video is smaller than that, 1/3rd of whatever it's duration is
-        frame = min(25, video.duration / 3)
-        video.save_frame(thumbnail_file_path, t=frame)
+        probe = ffmpeg.probe(uploaded_file_path.as_posix())
+        duration_value = probe.get("format", {}).get("duration")
+        duration = float(duration_value) if duration_value is not None else 0.0
+        # Either get the 25th second, or if the video is shorter than that, use 1/3rd of its duration.
+        frame = min(25.0, duration / 3.0) if duration > 0 else 0.0
+        (
+            ffmpeg.input(uploaded_file_path.as_posix(), ss=frame)
+            .output(thumbnail_file_path.as_posix(), vframes=1)
+            .overwrite_output()
+            .run(capture_stdout=True, capture_stderr=True)
+        )
         # Now we defer to the thumbnail generation
         self.generate_image_thumbnail(thumbnail_file_path, thumbnail_file_path, size)
         return thumbnail_file_path
