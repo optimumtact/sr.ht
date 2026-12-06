@@ -438,6 +438,50 @@ def test_htmx_admin_schedules_reject_invalid_cron(client, app):
     assert b"Invalid cron expression" in response.data
 
 
+def test_htmx_admin_schedules_updates_batch_size_for_integrity_tasks(client, app):
+    _create_admin(app)
+    _login_admin(client)
+
+    with app.app_context():
+        TaskSchedule.ensure_defaults()
+        schedule = TaskSchedule.query.filter(
+            TaskSchedule.tasktype == int(TaskType.CHECK_UPLOAD_INTEGRITY)
+        ).first()
+        assert schedule is not None
+
+    response = client.post(
+        f"/admin/schedules/{schedule.id}/update",
+        data={"cron_expression": "*/10 * * * *", "enabled": "on", "batch_size": "25"},
+        headers={"HX-Request": "true"},
+    )
+    assert response.status_code == 200
+
+    with app.app_context():
+        updated = db.session.get(TaskSchedule, schedule.id)
+        assert updated is not None
+        assert updated.batch_size == 25
+
+
+def test_htmx_admin_schedules_reject_invalid_batch_size(client, app):
+    _create_admin(app)
+    _login_admin(client)
+
+    with app.app_context():
+        TaskSchedule.ensure_defaults()
+        schedule = TaskSchedule.query.filter(
+            TaskSchedule.tasktype == int(TaskType.BACKFILL_UPLOAD_DIGESTS)
+        ).first()
+        assert schedule is not None
+
+    response = client.post(
+        f"/admin/schedules/{schedule.id}/update",
+        data={"cron_expression": "*/10 * * * *", "enabled": "on", "batch_size": "0"},
+        headers={"HX-Request": "true"},
+    )
+    assert response.status_code == 200
+    assert b"Batch size must be a positive integer." in response.data
+
+
 def test_htmx_admin_users_password_update(client, app):
     _create_admin(app)
     _login_admin(client)

@@ -46,6 +46,8 @@ def get_manage_logger():
 
 logger = get_manage_logger()
 
+DEFAULT_SCHEDULE_BATCH_SIZE = 200
+
 
 def get_app_context():
     from srht.app import app
@@ -254,14 +256,15 @@ def run_due_schedules():
     for schedule in due_schedules:
         try:
             queued_task = None
+            schedule_batch_size = schedule.batch_size or DEFAULT_SCHEDULE_BATCH_SIZE
             if schedule.tasktype == int(TaskType.BATCH_CAPTIONS):
                 queued_task = queue_caption_batch(limit=50)
             elif schedule.tasktype == int(TaskType.BATCH_TAGS):
                 queued_task = queue_tag_batch(limit=50)
             elif schedule.tasktype == int(TaskType.BACKFILL_UPLOAD_DIGESTS):
-                queued_task = queue_digest_backfill_batch(batch_size=200)
+                queued_task = queue_digest_backfill_batch(batch_size=schedule_batch_size)
             elif schedule.tasktype == int(TaskType.CHECK_UPLOAD_INTEGRITY):
-                queued_task = queue_upload_integrity_batch(batch_size=200)
+                queued_task = queue_upload_integrity_batch(batch_size=schedule_batch_size)
             else:
                 logger.info(f"Skipping unknown schedule task type {schedule.tasktype}")
                 continue

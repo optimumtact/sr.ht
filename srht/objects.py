@@ -204,6 +204,7 @@ class TaskSchedule(db.Model):
     tasktype: Mapped[int] = mapped_column(Integer, nullable=False, unique=True, index=True)
     cron_expression: Mapped[str] = mapped_column(String(128), nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    batch_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
     next_run_time: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
     last_run_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created: Mapped[datetime] = mapped_column(DateTime, nullable=False)

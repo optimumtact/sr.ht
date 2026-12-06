@@ -24,6 +24,11 @@ from srht.upload_integrity import VALID_INTEGRITY_STATES
 
 admin = Blueprint("admin", __name__, template_folder="../../templates")
 
+SCHEDULE_BATCH_TASK_TYPES = {
+    int(TaskType.BACKFILL_UPLOAD_DIGESTS),
+    int(TaskType.CHECK_UPLOAD_INTEGRITY),
+}
+
 
 class NewUserForm(FlaskForm):
     """Form used solely for CSRF protection on the user creation endpoint."""
@@ -69,6 +74,7 @@ def _schedules_context():
     return {
         "schedules": schedules,
         "TaskType": TaskType,
+        "schedule_batch_task_types": SCHEDULE_BATCH_TASK_TYPES,
     }
 
 
@@ -417,6 +423,7 @@ def schedules_admin_update(schedule_id):
 
     cron_expression = (request.form.get("cron_expression") or "").strip()
     enabled = request.form.get("enabled") == "on"
+    batch_size_raw = (request.form.get("batch_size") or "").strip()
     form_errors = []
 
     if not cron_expression:
@@ -429,6 +436,20 @@ def schedules_admin_update(schedule_id):
         except Exception as exc:
             schedule.cron_expression = original_cron
             form_errors.append(f"Invalid cron expression: {exc}")
+
+    if schedule.tasktype in SCHEDULE_BATCH_TASK_TYPES:
+        if batch_size_raw:
+            try:
+                parsed_batch_size = int(batch_size_raw)
+                if parsed_batch_size < 1:
+                    raise ValueError
+                schedule.batch_size = parsed_batch_size
+            except ValueError:
+                form_errors.append("Batch size must be a positive integer.")
+        else:
+            schedule.batch_size = None
+    else:
+        schedule.batch_size = None
 
     if form_errors:
         return _render_schedules_content(form_errors=form_errors)

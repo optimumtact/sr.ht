@@ -192,6 +192,7 @@ CREATE TABLE public.task_schedule (
     tasktype integer NOT NULL,
     cron_expression character varying(128) NOT NULL,
     enabled boolean DEFAULT true NOT NULL,
+    batch_size integer,
     next_run_time timestamp without time zone NOT NULL,
     last_run_time timestamp without time zone,
     created timestamp without time zone NOT NULL,
@@ -458,6 +459,14 @@ ALTER TABLE ONLY public.tags
 
 ALTER TABLE ONLY public.task_schedule
     ADD CONSTRAINT task_schedule_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: task_schedule ck_task_schedule_batch_size_positive; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.task_schedule
+    ADD CONSTRAINT ck_task_schedule_batch_size_positive CHECK (((batch_size IS NULL) OR (batch_size > 0)));
 
 
 --

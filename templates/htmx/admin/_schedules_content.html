@@ -23,6 +23,7 @@
                             <th class="px-3 py-2">Task</th>
                             <th class="px-3 py-2">Enabled</th>
                             <th class="px-3 py-2">Cron</th>
+                            <th class="px-3 py-2">Batch size</th>
                             <th class="px-3 py-2">Next runtime</th>
                             <th class="px-3 py-2">Last runtime</th>
                             <th class="px-3 py-2 text-right">Actions</th>
@@ -36,6 +37,9 @@
                                     <form method="post" action="/admin/schedules/{{ schedule.id }}/update" hx-post="/admin/schedules/{{ schedule.id }}/update" hx-target="#admin-content" hx-select="#admin-content" hx-swap="outerHTML" class="inline-flex">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <input type="hidden" name="cron_expression" value="{{ schedule.cron_expression }}">
+                                        {% if schedule.tasktype in schedule_batch_task_types %}
+                                            <input type="hidden" name="batch_size" value="{{ schedule.batch_size or '' }}">
+                                        {% endif %}
                                         <button type="submit" name="enabled" value="{% if schedule.enabled %}off{% else %}on{% endif %}" class="rounded-full px-2 py-0.5 text-xs font-semibold transition {% if schedule.enabled %}bg-emerald-100 text-emerald-700 hover:bg-emerald-200{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
                                             {% if schedule.enabled %}Enabled{% else %}Disabled{% endif %}
                                         </button>
@@ -46,6 +50,13 @@
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <input name="cron_expression" value="{{ schedule.cron_expression }}" required class="w-full rounded-md border border-slate-300 px-2 py-1.5 text-xs focus:border-brand-500 focus:outline-none">
                                         <input type="hidden" name="enabled" value="{% if schedule.enabled %}on{% else %}off{% endif %}">
+                                </td>
+                                <td class="px-3 py-2 whitespace-nowrap">
+                                    {% if schedule.tasktype in schedule_batch_task_types %}
+                                        <input name="batch_size" value="{{ schedule.batch_size or '' }}" placeholder="200" inputmode="numeric" pattern="[0-9]*" class="w-24 rounded-md border border-slate-300 px-2 py-1.5 text-xs focus:border-brand-500 focus:outline-none">
+                                    {% else %}
+                                        <span class="text-slate-400">-</span>
+                                    {% endif %}
                                 </td>
                                 <td class="px-3 py-2 whitespace-nowrap">{% if schedule.next_run_time %}{{ schedule.next_run_time.strftime("%Y-%m-%d %H:%M:%S") }}{% else %}-{% endif %}</td>
                                 <td class="px-3 py-2 whitespace-nowrap">{% if schedule.last_run_time %}{{ schedule.last_run_time.strftime("%Y-%m-%d %H:%M:%S") }}{% else %}-{% endif %}</td>
