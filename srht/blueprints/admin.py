@@ -47,7 +47,7 @@ def _render_htmx(full_template: str, partial_template: str, **context):
 
 
 def _users_context():
-    users = User.query.order_by(User.created).all()
+    users = User.query.order_by(User.suspended.asc(), User.created).all()
     return {
         "users": users,
     }
