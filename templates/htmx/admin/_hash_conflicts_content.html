@@ -1,0 +1,62 @@
+<div id="admin-content" class="grid gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-sm text-slate-600">Showing {{ pagination.first }} to {{ pagination.last }} of {{ pagination.total }} conflicts.</p>
+    </div>
+
+    {% include "htmx/admin/_pagination.html" %}
+
+    <div class="overflow-x-auto rounded-md border border-slate-200 bg-white">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
+                <tr>
+                    <th class="px-3 py-2">When</th>
+                    <th class="px-3 py-2">Algorithm</th>
+                    <th class="px-3 py-2">Digest</th>
+                    <th class="px-3 py-2">Canonical upload</th>
+                    <th class="px-3 py-2">Triggered by upload</th>
+                    <th class="px-3 py-2">Context</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 bg-white">
+                {% for conflict in pagination.items %}
+                    <tr>
+                        <td class="px-3 py-2 text-slate-600">{% if conflict.created %}{{ conflict.created.strftime("%Y-%m-%d %H:%M:%S") }}{% endif %}</td>
+                        <td class="px-3 py-2 font-semibold text-slate-800">{{ conflict.algorithm }}</td>
+                        <td class="px-3 py-2 text-xs text-slate-600 break-all">{{ conflict.digest }}</td>
+                        <td class="px-3 py-2">
+                            {% if conflict.existing_upload %}
+                                <a href="{{ file_link(conflict.existing_upload.path) }}" class="text-brand-600 hover:text-brand-700">{{ conflict.existing_upload.original_name or conflict.existing_upload.path }}</a>
+                                <div class="mt-1 text-xs text-slate-500 break-all">{{ conflict.existing_upload.path }}</div>
+                            {% else %}
+                                <span class="text-slate-500">Missing upload record</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-3 py-2">
+                            {% if conflict.conflicting_upload %}
+                                <a href="{{ file_link(conflict.conflicting_upload.path) }}" class="text-brand-600 hover:text-brand-700">{{ conflict.conflicting_upload.original_name or conflict.conflicting_upload.path }}</a>
+                                <div class="mt-1 text-xs text-slate-500 break-all">{{ conflict.conflicting_upload.path }}</div>
+                            {% elif conflict.trigger_path %}
+                                <div class="text-slate-800">{{ conflict.trigger_original_name or "(no filename)" }}</div>
+                                <div class="mt-1 text-xs text-slate-500 break-all">{{ conflict.trigger_path }}</div>
+                                {% if conflict.trigger_user %}
+                                    <div class="mt-1 text-xs text-slate-500">User: {{ conflict.trigger_user.username }}</div>
+                                {% endif %}
+                            {% else %}
+                                <span class="text-slate-500">Unknown</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-3 py-2">
+                            <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">{{ conflict.context }}</span>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="6" class="px-3 py-6 text-center text-slate-500">No hash conflicts recorded.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% include "htmx/admin/_pagination.html" %}
+</div>

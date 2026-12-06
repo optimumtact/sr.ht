@@ -17,7 +17,7 @@ from srht.admin_auth import (
 from srht.common import adminreauthrequired, adminrequired, loginrequired
 from srht.config import _cfg, _cfgi
 from srht.database import db
-from srht.objects import Job, JobLog, Tag, TaskSchedule, Upload, User
+from srht.objects import Job, JobLog, Tag, TaskSchedule, Upload, UploadHashConflict, User
 from srht.tasks import Task
 from srht.tasks.basetask import TaskStatus, TaskType
 
@@ -557,6 +557,27 @@ def uploads_admin(page):
         filter_errors=filter_errors,
         upload_tags_by_id=upload_tags_by_id,
         pagination_query_params=pagination_query_params,
+    )
+
+
+@admin.route("/admin/hash-conflicts", methods=["GET"], defaults={"page": 1})
+@admin.route("/admin/hash-conflicts/<int:page>", methods=["GET"])
+@loginrequired
+@adminrequired
+def hash_conflicts_admin(page):
+    stmt = db.select(UploadHashConflict).order_by(desc(UploadHashConflict.created))
+    pagination = db.paginate(
+        stmt,
+        page=page,
+        per_page=_cfgi("perpage"),
+    )
+
+    return _render_htmx(
+        "htmx/admin/hash_conflicts.html",
+        "htmx/admin/_hash_conflicts_content.html",
+        pagination=pagination,
+        endpoint="admin.hash_conflicts_admin",
+        pagination_query_params={},
     )
 
 

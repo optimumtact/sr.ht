@@ -1,6 +1,7 @@
 import logging
 import os
 import sys
+import hashlib
 from datetime import datetime
 from typing import Annotated
 
@@ -182,6 +183,31 @@ def queue_tag_batch(limit: int, force: bool = False):
     return task
 
 
+def queue_digest_backfill_batch(batch_size: int = 200, force: bool = False):
+    from srht.digest_backfill import count_missing_latest_digests
+    from srht.tasks import BackfillMissingUploadDigests
+    from srht.tasks.basetask import TaskType
+
+    if not force and _has_active_jobs(TaskType.BACKFILL_UPLOAD_DIGESTS):
+        logger.info("Skipped digest backfill enqueue: active digest backfill already exists")
+        return
+
+    missing_count = count_missing_latest_digests()
+    if missing_count == 0:
+        logger.info("Skipped digest backfill enqueue: no uploads missing latest digest")
+        return None
+
+    task = BackfillMissingUploadDigests(batch_size=batch_size)
+    task.queue()
+    logger.info(
+        (
+            f"Queued digest backfill job {task.jobid} "
+            f"for {missing_count} uploads (batch_size={batch_size})"
+        )
+    )
+    return task
+
+
 def run_due_schedules():
     from srht.objects import TaskSchedule
     from srht.tasks.basetask import TaskType
@@ -207,6 +233,8 @@ def run_due_schedules():
                 queued_task = queue_caption_batch(limit=50)
             elif schedule.tasktype == int(TaskType.BATCH_TAGS):
                 queued_task = queue_tag_batch(limit=50)
+            elif schedule.tasktype == int(TaskType.BACKFILL_UPLOAD_DIGESTS):
+                queued_task = queue_digest_backfill_batch(batch_size=200)
             else:
                 logger.info(f"Skipping unknown schedule task type {schedule.tasktype}")
                 continue
@@ -239,6 +267,14 @@ def apply_migrations():
         folder_path = _cfg("migrations")
         if folder_path:
             try:
+                db.session.execute(text("""
+                        CREATE TABLE IF NOT EXISTS schema_migrations (
+                            filename VARCHAR(255) PRIMARY KEY,
+                            checksum VARCHAR(64) NOT NULL,
+                            applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                        )
+                        """))
+                db.session.commit()
 
                 def _migration_sort_key(name: str):
                     if not name.endswith(".sql"):
@@ -256,7 +292,32 @@ def apply_migrations():
 
                         with open(file_path, "r") as file:
                             sql_script = file.read()
+                            checksum = hashlib.sha256(sql_script.encode("utf-8")).hexdigest()
+
+                            existing = db.session.execute(
+                                text(
+                                    "SELECT checksum FROM schema_migrations WHERE filename = :filename"
+                                ),
+                                {"filename": filename},
+                            ).first()
+
+                            if existing:
+                                existing_checksum = existing[0]
+                                if existing_checksum != checksum:
+                                    logger.warning(
+                                        "Migration %s is already applied but file contents changed; skipping",
+                                        filename,
+                                    )
+                                continue
+
                             db.session.execute(text(sql_script))
+                            db.session.execute(
+                                text("""
+                                    INSERT INTO schema_migrations (filename, checksum)
+                                    VALUES (:filename, :checksum)
+                                    """),
+                                {"filename": filename, "checksum": checksum},
+                            )
                             db.session.commit()
                             logger.info(f"Executed {filename}")
 
@@ -421,6 +482,26 @@ def task_queue_tag_batch(
 ):
     with get_app_context():
         queue_tag_batch(limit=limit, force=force)
+
+
+@task_cli.command("queue-digest-backfill")
+def task_queue_digest_backfill(
+    batch_size: Annotated[
+        int,
+        typer.Option(
+            "--batch-size",
+            "-b",
+            min=1,
+            help="Maximum uploads to process per digest backfill pass.",
+        ),
+    ] = 200,
+    force: Annotated[
+        bool,
+        typer.Option("--force", help="Queue backfill even if one is already active."),
+    ] = False,
+):
+    with get_app_context():
+        queue_digest_backfill_batch(batch_size=batch_size, force=force)
 
 
 @thumbnails_cli.command("queue")

@@ -38,6 +38,7 @@ class Upload(db.Model):
         lazy="dynamic",
     )
     hash = Column(String, nullable=False)
+    url_key = Column(String, nullable=True)
     shorthash = Column(String, nullable=True)
     thumbnail = Column(String, nullable=True)
     caption = Column(Text, nullable=True)
@@ -70,6 +71,81 @@ class Upload(db.Model):
         # In case it was read from
         f.seek(0)
         f.save(self.get_storage_path())
+
+    def effective_url_key(self) -> str | None:
+        return self.url_key or self.hash
+
+
+class UploadDigest(db.Model):
+    __tablename__ = "upload_digest"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    upload_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("upload.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    upload = relationship(
+        "Upload",
+        backref=backref("digests", lazy="dynamic", cascade="all, delete-orphan"),
+    )
+    algorithm: Mapped[str] = mapped_column(String(64), nullable=False)
+    digest: Mapped[str] = mapped_column(String(128), nullable=False)
+    created: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("upload_id", "algorithm", name="uq_upload_digest_upload_algorithm"),
+        UniqueConstraint("algorithm", "digest", name="uq_upload_digest_algorithm_digest"),
+    )
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        if self.created is None:
+            self.created = datetime.now()
+
+
+class UploadHashConflict(db.Model):
+    __tablename__ = "upload_hash_conflict"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    algorithm: Mapped[str] = mapped_column(String(64), nullable=False)
+    digest: Mapped[str] = mapped_column(String(128), nullable=False)
+    existing_upload_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("upload.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    existing_upload = relationship(
+        "Upload",
+        foreign_keys=[existing_upload_id],
+        backref=backref("hash_conflicts_as_existing", lazy="dynamic"),
+    )
+    conflicting_upload_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("upload.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    conflicting_upload = relationship(
+        "Upload",
+        foreign_keys=[conflicting_upload_id],
+        backref=backref("hash_conflicts_as_conflicting", lazy="dynamic"),
+    )
+    trigger_path: Mapped[str | None] = mapped_column(String, nullable=True)
+    trigger_original_name: Mapped[str | None] = mapped_column(Unicode(512), nullable=True)
+    trigger_user_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("user.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    trigger_user = relationship("User", foreign_keys=[trigger_user_id])
+    context: Mapped[str] = mapped_column(String(32), nullable=False, default="backfill")
+    created: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        if self.created is None:
+            self.created = datetime.now()
 
 
 class Job(db.Model):
@@ -170,6 +246,7 @@ class TaskSchedule(db.Model):
         return [
             (int(TaskType.BATCH_CAPTIONS), cls.DEFAULT_CRON),
             (int(TaskType.BATCH_TAGS), cls.DEFAULT_CRON),
+            (int(TaskType.BACKFILL_UPLOAD_DIGESTS), cls.DEFAULT_CRON),
         ]
 
     @classmethod

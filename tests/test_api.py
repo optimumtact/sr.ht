@@ -4,8 +4,9 @@ import os
 from datetime import datetime, timedelta
 
 from srht.config import _cfg
-from srht.objects import Job, Tag, TaskSchedule, Upload, User
+from srht.objects import Job, Tag, TaskSchedule, Upload, UploadDigest, UploadHashConflict, User
 from srht.tasks import (
+    BackfillMissingUploadDigests,
     BatchGenerateImageCaptions,
     BatchGenerateImageTags,
     GenerateImageThumbnail,
@@ -36,6 +37,35 @@ def test_upload_file(client, test_user):
     response = client.get(f"/f/{path}")
     assert response.status_code == 200
     assert response.data == b"this is a test file"
+
+
+def test_duplicate_upload_does_not_record_upload_conflict(client, test_user, app):
+    payload = b"same content uploaded twice"
+
+    first = client.post(
+        "/api/upload",
+        data={"key": test_user.apiKey, "file": (io.BytesIO(payload), "first.txt")},
+        content_type="multipart/form-data",
+    )
+    assert first.status_code == 200
+
+    second = client.post(
+        "/api/upload",
+        data={"key": test_user.apiKey, "file": (io.BytesIO(payload), "second.txt")},
+        content_type="multipart/form-data",
+    )
+    assert second.status_code == 200
+
+    first_body = json.loads(first.data)
+    second_body = json.loads(second.data)
+    assert first_body["hash"] == second_body["hash"]
+    assert first_body["url"] == second_body["url"]
+
+    with app.app_context():
+        upload_conflicts = UploadHashConflict.query.filter(
+            UploadHashConflict.context == "upload"
+        ).count()
+        assert upload_conflicts == 0
 
 
 def test_delete_file(client, test_user):
@@ -540,6 +570,53 @@ def test_task_run_queues_due_schedules_before_fetching_jobs(client, test_user, a
         )
         assert updated_schedule is not None
         assert updated_schedule.next_run_time > due_time
+
+
+def test_upload_does_not_inline_queue_digest_backfill(client, test_user, app):
+    data = {"key": test_user.apiKey, "file": (io.BytesIO(b"digest path"), "digest-path.txt")}
+    response = client.post("/api/upload", data=data, content_type="multipart/form-data")
+    assert response.status_code == 200
+
+    with app.app_context():
+        backfill_jobs = Job.query.filter(
+            Job.tasktype == int(TaskType.BACKFILL_UPLOAD_DIGESTS)
+        ).count()
+        assert backfill_jobs == 0
+
+
+def test_digest_backfill_task_fills_missing_latest_digest(client, test_user, app):
+    data = {"key": test_user.apiKey, "file": (io.BytesIO(b"needs digest backfill"), "needs.txt")}
+    response = client.post("/api/upload", data=data, content_type="multipart/form-data")
+    assert response.status_code == 200
+
+    with app.app_context():
+        upload = Upload.query.order_by(Upload.id.desc()).first()
+        assert upload is not None
+        upload_id = upload.id
+
+        existing_digest = UploadDigest.query.filter(UploadDigest.upload_id == upload_id).first()
+        assert existing_digest is not None
+
+        db.session.delete(existing_digest)
+        db.session.commit()
+
+        missing_digest = UploadDigest.query.filter(UploadDigest.upload_id == upload_id).first()
+        assert missing_digest is None
+
+        queued = manage.queue_digest_backfill_batch(batch_size=50)
+        assert queued is not None
+
+    claimed = _claim_tasks(app)
+    digest_task = next(
+        (task for task in claimed if isinstance(task, BackfillMissingUploadDigests)), None
+    )
+    assert digest_task is not None
+
+    with app.app_context():
+        digest_task.run()
+        restored_digest = UploadDigest.query.filter(UploadDigest.upload_id == upload_id).first()
+        assert restored_digest is not None
+        assert restored_digest.digest
 
 
 def test_task_get_next_task_skips_old_version_jobs(app):

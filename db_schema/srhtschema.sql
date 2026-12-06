@@ -179,6 +179,7 @@ CREATE TABLE public.upload (
     id integer NOT NULL,
     user_id integer,
     hash character varying NOT NULL,
+    url_key character varying NOT NULL,
     shorthash character varying,
     path character varying NOT NULL,
     created timestamp without time zone,

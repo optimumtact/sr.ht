@@ -25,6 +25,7 @@ class TaskType(IntEnum):
     CAPTION_TAGS = 2  # Legacy, not used anymore
     BATCH_CAPTIONS = 3
     BATCH_TAGS = 4
+    BACKFILL_UPLOAD_DIGESTS = 5
 
 
 class Task:
