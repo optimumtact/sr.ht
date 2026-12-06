@@ -1,4 +1,4 @@
-from srht.digest_backfill import backfill_all_missing_latest_digests
+from srht.digest_backfill import backfill_missing_latest_digests, count_missing_latest_digests
 from srht.objects import Job
 from srht.tasks import Task, TaskType
 
@@ -21,11 +21,12 @@ class BackfillMissingUploadDigests(Task):
         return data
 
     def execute(self):
-        stats = backfill_all_missing_latest_digests(batch_size=self.batch_size)
+        stats = backfill_missing_latest_digests(batch_size=self.batch_size)
+        remaining = count_missing_latest_digests()
         self.log_message(
             (
-                "Digest backfill complete: "
+                "Digest backfill batch complete: "
                 f"processed={stats['processed']} backfilled={stats['backfilled']} "
-                f"conflicts={stats['conflicts']} remaining={stats['remaining']}"
+                f"conflicts={stats['conflicts']} remaining={remaining}"
             )
         )
