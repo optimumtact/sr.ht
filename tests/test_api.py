@@ -9,6 +9,7 @@ from srht.tasks import (
     BackfillMissingUploadDigests,
     BatchGenerateImageCaptions,
     BatchGenerateImageTags,
+    CheckUploadIntegrity,
     GenerateImageThumbnail,
     Task,
     TaskType,
@@ -18,6 +19,7 @@ import srht.tasks.image_thumbnail as image_thumbnail
 from srht.tasks.basetask import TaskStatus
 from srht.database import db
 import manage
+from srht.upload_integrity import INTEGRITY_ERROR, INTEGRITY_OK
 
 
 def test_upload_file(client, test_user):
@@ -617,6 +619,66 @@ def test_digest_backfill_task_fills_missing_latest_digest(client, test_user, app
         restored_digest = UploadDigest.query.filter(UploadDigest.upload_id == upload_id).first()
         assert restored_digest is not None
         assert restored_digest.digest
+
+
+def test_digest_backfill_queue_ignores_broken_integrity_uploads(client, test_user, app):
+    data = {"key": test_user.apiKey, "file": (io.BytesIO(b"broken state"), "broken.txt")}
+    response = client.post("/api/upload", data=data, content_type="multipart/form-data")
+    assert response.status_code == 200
+
+    with app.app_context():
+        upload = Upload.query.order_by(Upload.id.desc()).first()
+        assert upload is not None
+
+        digest = UploadDigest.query.filter(UploadDigest.upload_id == upload.id).first()
+        assert digest is not None
+        db.session.delete(digest)
+
+        upload.integrity_state = "missing"
+        db.session.add(upload)
+        db.session.commit()
+
+        queued = manage.queue_digest_backfill_batch(batch_size=50)
+        assert queued is None
+
+
+def test_upload_integrity_task_detects_missing_digest_record(client, test_user, app):
+    data = {"key": test_user.apiKey, "file": (io.BytesIO(b"integrity check"), "integrity.txt")}
+    response = client.post("/api/upload", data=data, content_type="multipart/form-data")
+    assert response.status_code == 200
+
+    with app.app_context():
+        upload = Upload.query.order_by(Upload.id.desc()).first()
+        assert upload is not None
+        upload_id = upload.id
+
+        digest = UploadDigest.query.filter(UploadDigest.upload_id == upload_id).first()
+        assert digest is not None
+        db.session.delete(digest)
+
+        upload.validate_next = datetime.now() - timedelta(minutes=5)
+        upload.integrity_state = INTEGRITY_OK
+        upload.integrity_detail = None
+        db.session.add(upload)
+        db.session.commit()
+
+        queued = manage.queue_upload_integrity_batch(batch_size=50)
+        assert queued is not None
+
+    claimed = _claim_tasks(app)
+    integrity_task = next(
+        (task for task in claimed if isinstance(task, CheckUploadIntegrity)), None
+    )
+    assert integrity_task is not None
+
+    with app.app_context():
+        integrity_task.run()
+        refreshed = db.session.get(Upload, upload_id)
+        assert refreshed is not None
+        assert refreshed.integrity_state == INTEGRITY_ERROR
+        assert refreshed.integrity_detail == "Missing latest digest record"
+        assert refreshed.validated_at is not None
+        assert refreshed.validate_next is not None
 
 
 def test_task_get_next_task_skips_old_version_jobs(app):

@@ -47,12 +47,18 @@ class Upload(db.Model):
     created = Column(DateTime)
     original_name = Column(Unicode(512))
     hidden = Column(Boolean())
+    integrity_state = Column(String(16), nullable=False, default="ok")
+    integrity_detail = Column(Text, nullable=True)
+    validated_at = Column(DateTime, nullable=True)
+    validate_next = Column(DateTime, nullable=True)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         if self.created is None:
             self.created = datetime.now()
         self.hidden = False
+        if self.integrity_state is None:
+            self.integrity_state = "ok"
 
     def get_storage_path(self):
         storage = _cfg("storage")
@@ -247,6 +253,7 @@ class TaskSchedule(db.Model):
             (int(TaskType.BATCH_CAPTIONS), cls.DEFAULT_CRON),
             (int(TaskType.BATCH_TAGS), cls.DEFAULT_CRON),
             (int(TaskType.BACKFILL_UPLOAD_DIGESTS), cls.DEFAULT_CRON),
+            (int(TaskType.CHECK_UPLOAD_INTEGRITY), cls.DEFAULT_CRON),
         ]
 
     @classmethod

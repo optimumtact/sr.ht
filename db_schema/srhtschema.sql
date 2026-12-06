@@ -236,7 +236,11 @@ CREATE TABLE public.upload (
     caption text,
     caption_complete boolean DEFAULT false NOT NULL,
     upload_fts tsvector GENERATED ALWAYS AS ((setweight(to_tsvector('english'::regconfig, (COALESCE(original_name, ''::character varying))::text), 'A'::"char") || setweight(to_tsvector('english'::regconfig, COALESCE(caption, ''::text)), 'B'::"char"))) STORED,
-    url_key character varying NOT NULL
+    url_key character varying NOT NULL,
+    integrity_state character varying(16) DEFAULT 'ok'::character varying NOT NULL,
+    integrity_detail text,
+    validated_at timestamp without time zone,
+    validate_next timestamp without time zone
 );
 
 
@@ -481,6 +485,14 @@ ALTER TABLE ONLY public.upload
 
 
 --
+-- Name: upload ck_upload_integrity_state; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.upload
+    ADD CONSTRAINT ck_upload_integrity_state CHECK (((integrity_state)::text = ANY ((ARRAY['ok'::character varying, 'missing'::character varying, 'mismatch'::character varying, 'error'::character varying])::text[])));
+
+
+--
 -- Name: tags uq_tags_uploadid_tag; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -602,6 +614,20 @@ CREATE INDEX ix_upload_hash_conflict_created ON public.upload_hash_conflict USIN
 --
 
 CREATE INDEX ix_upload_hash_conflict_digest ON public.upload_hash_conflict USING btree (algorithm, digest);
+
+
+--
+-- Name: ix_upload_integrity_state; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_upload_integrity_state ON public.upload USING btree (integrity_state);
+
+
+--
+-- Name: ix_upload_validate_next; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_upload_validate_next ON public.upload USING btree (validate_next);
 
 
 --

@@ -20,6 +20,7 @@ from srht.database import db
 from srht.objects import Job, JobLog, Tag, TaskSchedule, Upload, UploadHashConflict, User
 from srht.tasks import Task
 from srht.tasks.basetask import TaskStatus, TaskType
+from srht.upload_integrity import VALID_INTEGRITY_STATES
 
 admin = Blueprint("admin", __name__, template_folder="../../templates")
 
@@ -451,6 +452,7 @@ def schedules_admin_update(schedule_id):
 def uploads_admin(page):
     description_raw = (request.args.get("description") or "").strip()
     uploader_id_raw = (request.args.get("uploader_id") or "").strip()
+    integrity_state_raw = (request.args.get("integrity_state") or "").strip().lower()
     uploaded_on = (request.args.get("uploaded_on") or "").strip()
     uploaded_from_raw = (request.args.get("uploaded_from") or uploaded_on).strip()
     uploaded_to_raw = (request.args.get("uploaded_to") or uploaded_on).strip()
@@ -491,6 +493,16 @@ def uploads_admin(page):
             stmt = stmt.where(Upload.user_id == uploader_id)
         except ValueError:
             filter_errors.append("Uploader filter is invalid.")
+
+    selected_integrity_state = ""
+    if integrity_state_raw:
+        if integrity_state_raw == "all":
+            selected_integrity_state = "all"
+        elif integrity_state_raw in VALID_INTEGRITY_STATES:
+            selected_integrity_state = integrity_state_raw
+            stmt = stmt.where(Upload.integrity_state == integrity_state_raw)
+        else:
+            filter_errors.append("Integrity state filter is invalid.")
 
     uploaded_from = None
     uploaded_to = None
@@ -539,6 +551,8 @@ def uploads_admin(page):
         pagination_query_params["description"] = description_raw
     if uploader_id_raw:
         pagination_query_params["uploader_id"] = uploader_id_raw
+    if selected_integrity_state:
+        pagination_query_params["integrity_state"] = selected_integrity_state
     if uploaded_from_raw:
         pagination_query_params["uploaded_from"] = uploaded_from_raw
     if uploaded_to_raw:
@@ -552,6 +566,7 @@ def uploads_admin(page):
         uploader_users=uploader_users,
         selected_description=description_raw,
         selected_uploader_id=uploader_id_raw,
+        selected_integrity_state=selected_integrity_state,
         selected_uploaded_from=uploaded_from_raw,
         selected_uploaded_to=uploaded_to_raw,
         filter_errors=filter_errors,

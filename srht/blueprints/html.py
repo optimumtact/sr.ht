@@ -302,6 +302,7 @@ def uploads(page):
         db.select(Upload)
         .filter_by(user_id=current_user.id)
         .filter_by(hidden=False)
+        .where(Upload.integrity_state == "ok")
         .order_by(desc(Upload.created))
     )
 

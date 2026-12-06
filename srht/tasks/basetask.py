@@ -26,6 +26,7 @@ class TaskType(IntEnum):
     BATCH_CAPTIONS = 3
     BATCH_TAGS = 4
     BACKFILL_UPLOAD_DIGESTS = 5
+    CHECK_UPLOAD_INTEGRITY = 6
 
 
 class Task:

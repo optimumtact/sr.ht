@@ -56,7 +56,17 @@ def test_user_uploads_supports_htmx_filtering(client, app):
         hidden_upload.hidden = True
         hidden_upload.created = datetime(2026, 1, 11, 10, 0, 0)
 
-        db.session.add_all([in_range, out_of_range, hidden_upload])
+        missing_state_upload = Upload()
+        missing_state_upload.user_id = user.id
+        missing_state_upload.hash = "missing-state"
+        missing_state_upload.path = "missing-state.png"
+        missing_state_upload.original_name = "missing-state.png"
+        missing_state_upload.thumbnail = None
+        missing_state_upload.hidden = False
+        missing_state_upload.integrity_state = "missing"
+        missing_state_upload.created = datetime(2026, 1, 9, 10, 0, 0)
+
+        db.session.add_all([in_range, out_of_range, hidden_upload, missing_state_upload])
         db.session.commit()
 
     client.post(
@@ -74,6 +84,7 @@ def test_user_uploads_supports_htmx_filtering(client, app):
     assert b"in-range.png" in response.data
     assert b"out-of-range.png" not in response.data
     assert b"hidden.png" not in response.data
+    assert b"missing-state.png" not in response.data
     assert b'name="description" value="in-range"' in response.data
 
 

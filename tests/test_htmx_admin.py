@@ -118,6 +118,48 @@ def test_htmx_admin_uploads_invalid_date_filter_shows_error(client, app):
     assert b"Upload from date must be in YYYY-MM-DD format." in response.data
 
 
+def test_htmx_admin_uploads_filters_by_integrity_state(client, app):
+    _create_admin(app)
+    _login_admin(client)
+
+    with app.app_context():
+        owner = User("integrity_owner", "integrity_owner@example.com", "password123")
+        owner.suspended = False
+        db.session.add(owner)
+        db.session.flush()
+
+        upload_ok = Upload()
+        upload_ok.user_id = owner.id
+        upload_ok.hash = "ok-state"
+        upload_ok.path = "ok-state.png"
+        upload_ok.original_name = "ok-state.png"
+        upload_ok.integrity_state = "ok"
+
+        upload_missing = Upload()
+        upload_missing.user_id = owner.id
+        upload_missing.hash = "missing-state"
+        upload_missing.path = "missing-state.png"
+        upload_missing.original_name = "missing-state.png"
+        upload_missing.integrity_state = "missing"
+
+        db.session.add_all([upload_ok, upload_missing])
+        db.session.commit()
+
+    response = client.get("/admin/uploads?integrity_state=missing")
+    assert response.status_code == 200
+    assert b"missing-state.png" in response.data
+    assert b"ok-state.png" not in response.data
+
+
+def test_htmx_admin_uploads_rejects_invalid_integrity_state(client, app):
+    _create_admin(app)
+    _login_admin(client)
+
+    response = client.get("/admin/uploads?integrity_state=bad")
+    assert response.status_code == 200
+    assert b"Integrity state filter is invalid." in response.data
+
+
 def test_admin_deletes_other_user_upload_via_admin_endpoint_only(client, app):
     _create_admin(app)
     _login_admin(client)

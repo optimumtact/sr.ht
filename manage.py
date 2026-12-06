@@ -208,6 +208,31 @@ def queue_digest_backfill_batch(batch_size: int = 200, force: bool = False):
     return task
 
 
+def queue_upload_integrity_batch(batch_size: int = 200, force: bool = False):
+    from srht.tasks import CheckUploadIntegrity
+    from srht.tasks.basetask import TaskType
+    from srht.upload_integrity import count_due_upload_integrity_checks
+
+    if not force and _has_active_jobs(TaskType.CHECK_UPLOAD_INTEGRITY):
+        logger.info("Skipped upload integrity enqueue: active integrity task already exists")
+        return
+
+    due_count = count_due_upload_integrity_checks()
+    if due_count == 0:
+        logger.info("Skipped upload integrity enqueue: no uploads are due for integrity checks")
+        return None
+
+    task = CheckUploadIntegrity(batch_size=batch_size)
+    task.queue()
+    logger.info(
+        (
+            f"Queued upload integrity job {task.jobid} "
+            f"for {due_count} due uploads (batch_size={batch_size})"
+        )
+    )
+    return task
+
+
 def run_due_schedules():
     from srht.objects import TaskSchedule
     from srht.tasks.basetask import TaskType
@@ -235,6 +260,8 @@ def run_due_schedules():
                 queued_task = queue_tag_batch(limit=50)
             elif schedule.tasktype == int(TaskType.BACKFILL_UPLOAD_DIGESTS):
                 queued_task = queue_digest_backfill_batch(batch_size=200)
+            elif schedule.tasktype == int(TaskType.CHECK_UPLOAD_INTEGRITY):
+                queued_task = queue_upload_integrity_batch(batch_size=200)
             else:
                 logger.info(f"Skipping unknown schedule task type {schedule.tasktype}")
                 continue
@@ -502,6 +529,26 @@ def task_queue_digest_backfill(
 ):
     with get_app_context():
         queue_digest_backfill_batch(batch_size=batch_size, force=force)
+
+
+@task_cli.command("queue-upload-integrity")
+def task_queue_upload_integrity(
+    batch_size: Annotated[
+        int,
+        typer.Option(
+            "--batch-size",
+            "-b",
+            min=1,
+            help="Maximum uploads to process per integrity check pass.",
+        ),
+    ] = 200,
+    force: Annotated[
+        bool,
+        typer.Option("--force", help="Queue integrity check even if one is already active."),
+    ] = False,
+):
+    with get_app_context():
+        queue_upload_integrity_batch(batch_size=batch_size, force=force)
 
 
 @thumbnails_cli.command("queue")

@@ -3,7 +3,7 @@ import hashlib
 import logging
 from pathlib import Path
 
-from sqlalchemy import and_
+from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 
 from srht.database import db
@@ -102,6 +102,8 @@ def backfill_missing_latest_digests(batch_size: int = 200) -> dict:
             ),
         )
         .filter(UploadDigest.id.is_(None))
+        # Skip uploads already flagged as broken by integrity checks.
+        .filter(or_(Upload.integrity_state.is_(None), Upload.integrity_state == "ok"))
         .order_by(Upload.id.asc())
         .limit(batch_size)
         .all()
@@ -165,6 +167,7 @@ def count_missing_latest_digests() -> int:
             ),
         )
         .filter(UploadDigest.id.is_(None))
+        .filter(or_(Upload.integrity_state.is_(None), Upload.integrity_state == "ok"))
         .count()
     )
 
