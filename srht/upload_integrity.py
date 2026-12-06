@@ -25,8 +25,10 @@ VALID_INTEGRITY_STATES = {
 
 def _next_validation_time(base_time: datetime | None = None) -> datetime:
     now = base_time or datetime.now()
-    days = random.randint(90, 180)
-    return now + timedelta(days=days)
+    # Full randomization across the entire 0..6 month window.
+    max_seconds = 180 * 24 * 60 * 60
+    seconds_offset = random.randint(0, max_seconds)
+    return now + timedelta(seconds=seconds_offset)
 
 
 def _due_integrity_uploads_query(now: datetime):
