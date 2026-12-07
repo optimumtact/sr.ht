@@ -515,6 +515,7 @@ ALTER TABLE ONLY public.storage_inventory_scan ADD CONSTRAINT ck_storage_invento
 CREATE INDEX ix_storage_inventory_scanned_at ON public.storage_inventory USING btree (scanned_at);
 CREATE INDEX ix_storage_inventory_staging_scanned_at ON public.storage_inventory_staging USING btree (scanned_at);
 CREATE INDEX ix_upload_path ON public.upload USING btree (path);
+CREATE INDEX ix_upload_thumbnail ON public.upload USING btree (thumbnail);
 
 --
 -- Name: storage_inventory_scan_id_seq; Type: SEQUENCE; Schema: public; Owner: -
