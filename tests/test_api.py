@@ -32,6 +32,7 @@ from srht.tasks.basetask import TaskStatus
 from srht.database import db
 import manage
 from srht.upload_integrity import INTEGRITY_ERROR, INTEGRITY_OK
+from srht.storage_inventory import count_storage_inventory_orphans
 
 
 def test_upload_file(client, test_user):
@@ -603,7 +604,7 @@ def test_storage_inventory_scan_stages_and_reports_orphans(client, test_user, ap
         upload.hash = "known-hash"
         upload.url_key = "known-hash"
         upload.path = "known.txt"
-        upload.original_name = "known.txt"
+        upload.thumbnail = "thumbnails/excluded.txt"
         db.session.add(upload)
         db.session.commit()
 
@@ -618,21 +619,19 @@ def test_storage_inventory_scan_stages_and_reports_orphans(client, test_user, ap
         inventory_task.run()
 
         live_paths = {row.path for row in StorageInventory.query.all()}
-        assert live_paths == {"known.txt", "orphan.txt"}
+        assert live_paths == {"known.txt", "orphan.txt", "thumbnails/excluded.txt"}
 
         staging_paths = {row.path for row in StorageInventoryStaging.query.all()}
         assert staging_paths == live_paths
+
+        thumbnail_rows = StorageInventory.query.filter(StorageInventory.thumbnail.is_(True)).all()
+        assert {row.path for row in thumbnail_rows} == {"thumbnails/excluded.txt"}
 
         scan = StorageInventoryScan.query.order_by(StorageInventoryScan.id.desc()).first()
         assert scan is not None
         assert scan.status == "complete"
 
-        orphan_count = (
-            db.session.query(StorageInventory)
-            .outerjoin(Upload, Upload.path == StorageInventory.path)
-            .filter(Upload.id.is_(None))
-            .count()
-        )
+        orphan_count = count_storage_inventory_orphans()
         assert orphan_count == 1
 
 

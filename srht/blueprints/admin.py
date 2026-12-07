@@ -7,7 +7,7 @@ from collections import defaultdict
 from flask import Blueprint, Response, abort, make_response, redirect, render_template, request
 from flask_login import current_user
 from flask_wtf import FlaskForm
-from sqlalchemy import case, desc, func, literal_column, or_, select
+from sqlalchemy import and_, case, desc, func, literal_column, or_, select
 
 from srht.admin_auth import (
     ADMIN_REAUTH_COOKIE_NAME,
@@ -827,7 +827,19 @@ def job_retry(job_id):
 def storage_inventory_admin(page):
     stmt = (
         db.select(StorageInventory)
-        .outerjoin(Upload, Upload.path == StorageInventory.path)
+        .outerjoin(
+            Upload,
+            or_(
+                and_(
+                    StorageInventory.thumbnail.is_(False),
+                    Upload.path == StorageInventory.path,
+                ),
+                and_(
+                    StorageInventory.thumbnail.is_(True),
+                    Upload.thumbnail == StorageInventory.path,
+                ),
+            ),
+        )
         .where(Upload.id.is_(None))
         .order_by(StorageInventory.path.asc())
     )

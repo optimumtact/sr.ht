@@ -389,6 +389,7 @@ class StorageInventory(db.Model):
     size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     modified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     scanned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    thumbnail: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class StorageInventoryStaging(db.Model):
@@ -398,6 +399,7 @@ class StorageInventoryStaging(db.Model):
     size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     modified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     scanned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    thumbnail: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class StorageInventoryScan(db.Model):

@@ -485,14 +485,16 @@ CREATE TABLE public.storage_inventory (
     path character varying NOT NULL,
     size_bytes bigint,
     modified_at timestamp without time zone,
-    scanned_at timestamp without time zone NOT NULL
+    scanned_at timestamp without time zone NOT NULL,
+    thumbnail boolean DEFAULT false NOT NULL
 );
 
 CREATE TABLE public.storage_inventory_staging (
     path character varying NOT NULL,
     size_bytes bigint,
     modified_at timestamp without time zone,
-    scanned_at timestamp without time zone NOT NULL
+    scanned_at timestamp without time zone NOT NULL,
+    thumbnail boolean DEFAULT false NOT NULL
 );
 
 CREATE TABLE public.storage_inventory_scan (
