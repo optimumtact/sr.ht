@@ -255,6 +255,7 @@ class TaskSchedule(db.Model):
             (int(TaskType.BATCH_TAGS), cls.DEFAULT_CRON),
             (int(TaskType.BACKFILL_UPLOAD_DIGESTS), cls.DEFAULT_CRON),
             (int(TaskType.CHECK_UPLOAD_INTEGRITY), cls.DEFAULT_CRON),
+            (int(TaskType.STORAGE_INVENTORY), "0 2 * * *"),
         ]
 
     @classmethod
@@ -379,3 +380,38 @@ class JobLog(db.Model):
         self.created = datetime.utcnow()
         self.level = level
         self.message = message
+
+
+class StorageInventory(db.Model):
+    __tablename__ = "storage_inventory"
+
+    path: Mapped[str] = mapped_column(String, primary_key=True)
+    size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    modified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    scanned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class StorageInventoryStaging(db.Model):
+    __tablename__ = "storage_inventory_staging"
+
+    path: Mapped[str] = mapped_column(String, primary_key=True)
+    size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    modified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    scanned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class StorageInventoryScan(db.Model):
+    __tablename__ = "storage_inventory_scan"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="running")
+    started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    files_seen: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    staging_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        if self.started_at is None:
+            self.started_at = datetime.now()

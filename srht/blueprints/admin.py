@@ -17,7 +17,17 @@ from srht.admin_auth import (
 from srht.common import adminreauthrequired, adminrequired, loginrequired
 from srht.config import _cfg, _cfgi
 from srht.database import db
-from srht.objects import Job, JobLog, Tag, TaskSchedule, Upload, UploadHashConflict, User
+from srht.objects import (
+    Job,
+    JobLog,
+    StorageInventory,
+    StorageInventoryScan,
+    Tag,
+    TaskSchedule,
+    Upload,
+    UploadHashConflict,
+    User,
+)
 from srht.tasks import Task
 from srht.tasks.basetask import TaskStatus, TaskType
 from srht.upload_integrity import VALID_INTEGRITY_STATES
@@ -27,6 +37,7 @@ admin = Blueprint("admin", __name__, template_folder="../../templates")
 SCHEDULE_BATCH_TASK_TYPES = {
     int(TaskType.BACKFILL_UPLOAD_DIGESTS),
     int(TaskType.CHECK_UPLOAD_INTEGRITY),
+    int(TaskType.STORAGE_INVENTORY),
 }
 
 
@@ -807,3 +818,34 @@ def job_retry(job_id):
         return jobs(1)
 
     return redirect("/admin/jobs")
+
+
+@admin.route("/admin/storage-inventory", methods=["GET"], defaults={"page": 1})
+@admin.route("/admin/storage-inventory/<int:page>", methods=["GET"])
+@loginrequired
+@adminrequired
+def storage_inventory_admin(page):
+    stmt = (
+        db.select(StorageInventory)
+        .outerjoin(Upload, Upload.path == StorageInventory.path)
+        .where(Upload.id.is_(None))
+        .order_by(StorageInventory.path.asc())
+    )
+    pagination = db.paginate(
+        stmt,
+        page=page,
+        per_page=_cfgi("perpage"),
+    )
+
+    latest_scan = StorageInventoryScan.query.order_by(
+        StorageInventoryScan.started_at.desc(), StorageInventoryScan.id.desc()
+    ).first()
+
+    return _render_htmx(
+        "htmx/admin/storage_inventory.html",
+        "htmx/admin/_storage_inventory_content.html",
+        pagination=pagination,
+        endpoint="admin.storage_inventory_admin",
+        latest_scan=latest_scan,
+        pagination_query_params={},
+    )

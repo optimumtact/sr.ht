@@ -414,253 +414,6 @@ ALTER TABLE ONLY public."user" ALTER COLUMN id SET DEFAULT nextval('public.user_
 
 
 --
--- Name: job_log job_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.job_log
-    ADD CONSTRAINT job_log_pkey PRIMARY KEY (id);
-
-
---
--- Name: job job_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.job
-    ADD CONSTRAINT job_pkey PRIMARY KEY (id);
-
-
---
--- Name: pending_job pending_job_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.pending_job
-    ADD CONSTRAINT pending_job_pkey PRIMARY KEY (id);
-
-
---
--- Name: schema_migrations schema_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.schema_migrations
-    ADD CONSTRAINT schema_migrations_pkey PRIMARY KEY (filename);
-
-
---
--- Name: tags tags_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tags
-    ADD CONSTRAINT tags_pkey PRIMARY KEY (id);
-
-
---
--- Name: task_schedule task_schedule_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.task_schedule
-    ADD CONSTRAINT task_schedule_pkey PRIMARY KEY (id);
-
-
---
--- Name: task_schedule ck_task_schedule_batch_size_positive; Type: CHECK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.task_schedule
-    ADD CONSTRAINT ck_task_schedule_batch_size_positive CHECK (((batch_size IS NULL) OR (batch_size > 0)));
-
-
---
--- Name: upload_digest upload_digest_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.upload_digest
-    ADD CONSTRAINT upload_digest_pkey PRIMARY KEY (id);
-
-
---
--- Name: upload_hash_conflict upload_hash_conflict_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.upload_hash_conflict
-    ADD CONSTRAINT upload_hash_conflict_pkey PRIMARY KEY (id);
-
-
---
--- Name: upload upload_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.upload
-    ADD CONSTRAINT upload_pkey PRIMARY KEY (id);
-
-
---
--- Name: upload ck_upload_integrity_state; Type: CHECK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.upload
-    ADD CONSTRAINT ck_upload_integrity_state CHECK (((integrity_state)::text = ANY ((ARRAY['ok'::character varying, 'missing'::character varying, 'mismatch'::character varying, 'error'::character varying])::text[])));
-
-
---
--- Name: tags uq_tags_uploadid_tag; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tags
-    ADD CONSTRAINT uq_tags_uploadid_tag UNIQUE (uploadid, tag);
-
-
---
--- Name: task_schedule uq_task_schedule_tasktype; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.task_schedule
-    ADD CONSTRAINT uq_task_schedule_tasktype UNIQUE (tasktype);
-
-
---
--- Name: upload_digest uq_upload_digest_algorithm_digest; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.upload_digest
-    ADD CONSTRAINT uq_upload_digest_algorithm_digest UNIQUE (algorithm, digest);
-
-
---
--- Name: upload_digest uq_upload_digest_upload_algorithm; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.upload_digest
-    ADD CONSTRAINT uq_upload_digest_upload_algorithm UNIQUE (upload_id, algorithm);
-
-
---
--- Name: user user_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT user_pkey PRIMARY KEY (id);
-
-
---
--- Name: ix_job_created; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_job_created ON public.job USING btree (created);
-
-
---
--- Name: ix_job_log_created; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_job_log_created ON public.job_log USING btree (created);
-
-
---
--- Name: ix_job_log_job_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_job_log_job_id ON public.job_log USING btree (job_id);
-
-
---
--- Name: ix_job_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_job_status ON public.job USING btree (status);
-
-
---
--- Name: ix_tags_tag; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_tags_tag ON public.tags USING btree (tag);
-
-
---
--- Name: ix_tags_tag_fts; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_tags_tag_fts ON public.tags USING gin (tag_fts);
-
-
---
--- Name: ix_tags_uploadid; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_tags_uploadid ON public.tags USING btree (uploadid);
-
-
---
--- Name: ix_task_schedule_next_run_time; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_task_schedule_next_run_time ON public.task_schedule USING btree (next_run_time);
-
-
---
--- Name: ix_upload_digest_algorithm_digest; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_upload_digest_algorithm_digest ON public.upload_digest USING btree (algorithm, digest);
-
-
---
--- Name: ix_upload_digest_upload_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_upload_digest_upload_id ON public.upload_digest USING btree (upload_id);
-
-
---
--- Name: ix_upload_hash_conflict_created; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_upload_hash_conflict_created ON public.upload_hash_conflict USING btree (created DESC);
-
-
---
--- Name: ix_upload_hash_conflict_digest; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_upload_hash_conflict_digest ON public.upload_hash_conflict USING btree (algorithm, digest);
-
-
---
--- Name: ix_upload_integrity_state; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_upload_integrity_state ON public.upload USING btree (integrity_state);
-
-
---
--- Name: ix_upload_validate_next; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_upload_validate_next ON public.upload USING btree (validate_next);
-
-
---
--- Name: ix_upload_upload_fts; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_upload_upload_fts ON public.upload USING gin (upload_fts);
-
-
---
--- Name: ix_user_email; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_user_email ON public."user" USING btree (email);
-
-
---
--- Name: ix_user_username; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_user_username ON public."user" USING btree (username);
-
-
---
 -- Name: job_log job_log_job_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -722,6 +475,57 @@ ALTER TABLE ONLY public.upload_hash_conflict
 
 ALTER TABLE ONLY public.upload
     ADD CONSTRAINT upload_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id);
+
+
+--
+-- Name: storage_inventory; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.storage_inventory (
+    path character varying NOT NULL,
+    size_bytes bigint,
+    modified_at timestamp without time zone,
+    scanned_at timestamp without time zone NOT NULL
+);
+
+CREATE TABLE public.storage_inventory_staging (
+    path character varying NOT NULL,
+    size_bytes bigint,
+    modified_at timestamp without time zone,
+    scanned_at timestamp without time zone NOT NULL
+);
+
+CREATE TABLE public.storage_inventory_scan (
+    id integer NOT NULL,
+    status character varying(16) DEFAULT 'running'::character varying NOT NULL,
+    started_at timestamp without time zone NOT NULL,
+    completed_at timestamp without time zone,
+    files_seen integer DEFAULT 0 NOT NULL,
+    staging_count integer DEFAULT 0 NOT NULL,
+    error_detail text
+);
+
+ALTER TABLE ONLY public.storage_inventory ADD CONSTRAINT storage_inventory_pkey PRIMARY KEY (path);
+ALTER TABLE ONLY public.storage_inventory_staging ADD CONSTRAINT storage_inventory_staging_pkey PRIMARY KEY (path);
+ALTER TABLE ONLY public.storage_inventory_scan ADD CONSTRAINT storage_inventory_scan_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.storage_inventory_scan ADD CONSTRAINT ck_storage_inventory_scan_status CHECK (((status)::text = ANY ((ARRAY['running'::character varying, 'complete'::character varying, 'failed'::character varying])::text[])));
+
+CREATE INDEX ix_storage_inventory_scanned_at ON public.storage_inventory USING btree (scanned_at);
+CREATE INDEX ix_storage_inventory_staging_scanned_at ON public.storage_inventory_staging USING btree (scanned_at);
+CREATE INDEX ix_upload_path ON public.upload USING btree (path);
+
+--
+-- Name: storage_inventory_scan_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.storage_inventory_scan_id_seq;
+
+
+--
+-- Name: storage_inventory_scan_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.storage_inventory_scan_id_seq OWNED BY public.storage_inventory_scan.id;
 
 
 --

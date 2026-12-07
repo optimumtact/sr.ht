@@ -4,13 +4,25 @@ import os
 from datetime import datetime, timedelta
 
 from srht.config import _cfg
-from srht.objects import Job, Tag, TaskSchedule, Upload, UploadDigest, UploadHashConflict, User
+from srht.objects import (
+    Job,
+    StorageInventory,
+    StorageInventoryScan,
+    StorageInventoryStaging,
+    Tag,
+    TaskSchedule,
+    Upload,
+    UploadDigest,
+    UploadHashConflict,
+    User,
+)
 from srht.tasks import (
     BackfillMissingUploadDigests,
     BatchGenerateImageCaptions,
     BatchGenerateImageTags,
     CheckUploadIntegrity,
     GenerateImageThumbnail,
+    RunStorageInventory,
     Task,
     TaskType,
 )
@@ -574,6 +586,56 @@ def test_task_run_queues_due_schedules_before_fetching_jobs(client, test_user, a
         assert updated_schedule.next_run_time > due_time
 
 
+def test_storage_inventory_scan_stages_and_reports_orphans(client, test_user, app):
+    storage_root = os.environ["storage"]
+    os.makedirs(os.path.join(storage_root, "thumbnails"), exist_ok=True)
+
+    with open(os.path.join(storage_root, "known.txt"), "wb") as file_obj:
+        file_obj.write(b"known")
+    with open(os.path.join(storage_root, "orphan.txt"), "wb") as file_obj:
+        file_obj.write(b"orphan")
+    with open(os.path.join(storage_root, "thumbnails", "excluded.txt"), "wb") as file_obj:
+        file_obj.write(b"thumbnail")
+
+    with app.app_context():
+        upload = Upload()
+        upload.user_id = test_user.id
+        upload.hash = "known-hash"
+        upload.url_key = "known-hash"
+        upload.path = "known.txt"
+        upload.original_name = "known.txt"
+        db.session.add(upload)
+        db.session.commit()
+
+        queued = manage.queue_storage_inventory(batch_size=100)
+        assert queued is not None
+
+    claimed = _claim_tasks(app)
+    inventory_task = next((task for task in claimed if isinstance(task, RunStorageInventory)), None)
+    assert inventory_task is not None
+
+    with app.app_context():
+        inventory_task.run()
+
+        live_paths = {row.path for row in StorageInventory.query.all()}
+        assert live_paths == {"known.txt", "orphan.txt"}
+
+        staging_paths = {row.path for row in StorageInventoryStaging.query.all()}
+        assert staging_paths == live_paths
+
+        scan = StorageInventoryScan.query.order_by(StorageInventoryScan.id.desc()).first()
+        assert scan is not None
+        assert scan.status == "complete"
+
+        orphan_count = (
+            db.session.query(StorageInventory)
+            .outerjoin(Upload, Upload.path == StorageInventory.path)
+            .filter(Upload.id.is_(None))
+            .count()
+        )
+        assert orphan_count == 1
+
+
 def test_upload_does_not_inline_queue_digest_backfill(client, test_user, app):
     data = {"key": test_user.apiKey, "file": (io.BytesIO(b"digest path"), "digest-path.txt")}
     response = client.post("/api/upload", data=data, content_type="multipart/form-data")
@@ -734,3 +796,21 @@ def test_queue_caption_batch_excludes_users_without_ai_opt_in(client, test_user,
         manage.queue_caption_batch(limit=20)
         batch_job = Job.query.filter(Job.tasktype == TaskType.BATCH_CAPTIONS).first()
         assert batch_job is None
+
+
+def test_run_due_schedules_force_bypasses_next_run_time(app):
+    with app.app_context():
+        TaskSchedule.ensure_defaults()
+        schedule = TaskSchedule.query.filter(
+            TaskSchedule.tasktype == int(TaskType.STORAGE_INVENTORY)
+        ).first()
+        assert schedule is not None
+
+        schedule.next_run_time = datetime.now() + timedelta(days=30)
+        db.session.commit()
+
+        assert manage.run_due_schedules(force=False) == 0
+        assert manage.run_due_schedules(force=True) >= 1
+
+        inventory_jobs = Job.query.filter(Job.tasktype == int(TaskType.STORAGE_INVENTORY)).count()
+        assert inventory_jobs == 1

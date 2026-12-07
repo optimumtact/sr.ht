@@ -61,7 +61,7 @@ def get_db():
     return db
 
 
-def do_task(count: int, delay: bool = False):
+def do_task(count: int, delay: bool = False, force: bool = False):
     from srht.tasks import Task
 
     if delay:
@@ -70,7 +70,7 @@ def do_task(count: int, delay: bool = False):
         time.sleep(delay_seconds)
 
     start = 0
-    run_due_schedules()
+    run_due_schedules(force=force)
     while count > start:
         task = Task.get_next_task()
         if task:
@@ -235,19 +235,34 @@ def queue_upload_integrity_batch(batch_size: int = 200, force: bool = False):
     return task
 
 
-def run_due_schedules():
+def queue_storage_inventory(batch_size: int = 2000, force: bool = False):
+    from srht.tasks import RunStorageInventory
+    from srht.tasks.basetask import TaskType
+
+    if not force and _has_active_jobs(TaskType.STORAGE_INVENTORY):
+        logger.info("Skipped storage inventory enqueue: active inventory task already exists")
+        return
+
+    task = RunStorageInventory(batch_size=batch_size)
+    task.queue()
+    logger.info(f"Queued storage inventory job {task.jobid} (batch_size={batch_size})")
+    return task
+
+
+def run_due_schedules(force: bool = False):
     from srht.objects import TaskSchedule
     from srht.tasks.basetask import TaskType
 
     now = datetime.now()
     TaskSchedule.ensure_defaults()
-    due_schedules = (
-        TaskSchedule.query.filter(TaskSchedule.enabled.is_(True))
-        .filter(TaskSchedule.next_run_time <= now)
-        .order_by(TaskSchedule.next_run_time.asc(), TaskSchedule.id.asc())
-        .all()
-    )
-    print(f"Found {len(due_schedules)} due schedule(s).")
+    due_schedule_query = TaskSchedule.query.filter(TaskSchedule.enabled.is_(True))
+    if not force:
+        due_schedule_query = due_schedule_query.filter(TaskSchedule.next_run_time <= now)
+
+    due_schedules = due_schedule_query.order_by(
+        TaskSchedule.next_run_time.asc(), TaskSchedule.id.asc()
+    ).all()
+    print(f"Found {len(due_schedules)} {'forced ' if force else ''}scheduled task(s).")
     if not due_schedules:
         return 0
 
@@ -258,13 +273,19 @@ def run_due_schedules():
             queued_task = None
             schedule_batch_size = schedule.batch_size or DEFAULT_SCHEDULE_BATCH_SIZE
             if schedule.tasktype == int(TaskType.BATCH_CAPTIONS):
-                queued_task = queue_caption_batch(limit=50)
+                queued_task = queue_caption_batch(limit=50, force=force)
             elif schedule.tasktype == int(TaskType.BATCH_TAGS):
-                queued_task = queue_tag_batch(limit=50)
+                queued_task = queue_tag_batch(limit=50, force=force)
             elif schedule.tasktype == int(TaskType.BACKFILL_UPLOAD_DIGESTS):
-                queued_task = queue_digest_backfill_batch(batch_size=schedule_batch_size)
+                queued_task = queue_digest_backfill_batch(
+                    batch_size=schedule_batch_size, force=force
+                )
             elif schedule.tasktype == int(TaskType.CHECK_UPLOAD_INTEGRITY):
-                queued_task = queue_upload_integrity_batch(batch_size=schedule_batch_size)
+                queued_task = queue_upload_integrity_batch(
+                    batch_size=schedule_batch_size, force=force
+                )
+            elif schedule.tasktype == int(TaskType.STORAGE_INVENTORY):
+                queued_task = queue_storage_inventory(batch_size=schedule_batch_size, force=force)
             else:
                 logger.info(f"Skipping unknown schedule task type {schedule.tasktype}")
                 continue
@@ -473,9 +494,16 @@ def task_run(
             help="Add a random delay to task execution to reduce contention when multiple workers are running.",
         ),
     ] = False,
+    force: Annotated[
+        bool,
+        typer.Option(
+            "--force",
+            help="Run scheduled tasks even if their next_run_time has not been reached.",
+        ),
+    ] = False,
 ):
     with get_app_context():
-        do_task(count, delay=delay)
+        do_task(count, delay=delay, force=force)
 
 
 @task_cli.command("fix-stuck")
@@ -552,6 +580,21 @@ def task_queue_upload_integrity(
 ):
     with get_app_context():
         queue_upload_integrity_batch(batch_size=batch_size, force=force)
+
+
+@task_cli.command("queue-storage-inventory")
+def task_queue_storage_inventory(
+    batch_size: Annotated[
+        int,
+        typer.Option("--batch-size", "-b", min=1, help="Staging insert batch size."),
+    ] = 2000,
+    force: Annotated[
+        bool,
+        typer.Option("--force", help="Queue inventory even if one is already active."),
+    ] = False,
+):
+    with get_app_context():
+        queue_storage_inventory(batch_size=batch_size, force=force)
 
 
 @thumbnails_cli.command("queue")

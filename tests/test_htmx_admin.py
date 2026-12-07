@@ -2,7 +2,7 @@ from datetime import datetime
 import re
 
 from srht.database import db
-from srht.objects import Job, Tag, TaskSchedule, Upload, User
+from srht.objects import Job, StorageInventory, Tag, TaskSchedule, Upload, User
 from srht.tasks.basetask import TaskStatus, TaskType
 
 
@@ -107,6 +107,49 @@ def test_htmx_admin_uploads_filters_by_uploader_date_and_description(client, app
     assert b'name="description" value="alice"' in response.data
     assert b'name="uploaded_from" value="2026-01-12"' in response.data
     assert b'name="uploaded_to" value="2026-01-12"' in response.data
+
+
+def test_htmx_admin_storage_inventory_reports_only_orphans(client, app):
+    _create_admin(app)
+    _login_admin(client)
+
+    now = datetime.now()
+    with app.app_context():
+        owner = User("inventory_owner", "inventory_owner@example.com", "password123")
+        owner.suspended = False
+        db.session.add(owner)
+        db.session.flush()
+
+        known_upload = Upload()
+        known_upload.user_id = owner.id
+        known_upload.hash = "known-inventory"
+        known_upload.url_key = "known-inventory"
+        known_upload.path = "known.txt"
+        known_upload.original_name = "known.txt"
+        db.session.add(known_upload)
+
+        db.session.add_all(
+            [
+                StorageInventory(
+                    path="known.txt",
+                    size_bytes=10,
+                    modified_at=now,
+                    scanned_at=now,
+                ),
+                StorageInventory(
+                    path="orphan.txt",
+                    size_bytes=20,
+                    modified_at=now,
+                    scanned_at=now,
+                ),
+            ]
+        )
+        db.session.commit()
+
+    response = client.get("/admin/storage-inventory")
+    assert response.status_code == 200
+    assert b"orphan.txt" in response.data
+    assert b"known.txt" not in response.data
 
 
 def test_htmx_admin_uploads_invalid_date_filter_shows_error(client, app):
