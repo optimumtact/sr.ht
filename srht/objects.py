@@ -6,6 +6,7 @@ from pathlib import Path
 import bcrypt
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     Float,
@@ -18,6 +19,9 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Unicode,
+    select,
+    func,
+    cast,
 )
 from sqlalchemy.orm import Mapped, backref, mapped_column, relationship
 
@@ -390,6 +394,13 @@ class StorageInventory(db.Model):
     modified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     scanned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     thumbnail: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    @classmethod
+    def total_storage(cls, session) -> str:
+        stmt = select(
+            func.pg_size_pretty(cast(func.coalesce(func.sum(cls.size_bytes), 0), BigInteger))
+        )
+        return session.execute(stmt).scalar()
 
 
 class StorageInventoryStaging(db.Model):

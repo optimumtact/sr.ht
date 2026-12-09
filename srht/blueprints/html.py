@@ -11,7 +11,7 @@ from flask import (
 )
 from flask_login import current_user, login_user, logout_user
 from sqlalchemy import case, desc, func, literal_column, or_, select
-from srht.objects import Tag, User, Upload
+from srht.objects import Tag, User, Upload, StorageInventory
 from srht.config import _cfg, _cfgi
 from srht.common import loginrequired, with_session
 from srht.admin_auth import clear_admin_reauth_cookie
@@ -106,17 +106,12 @@ def index():
     if current_user and not current_user.suspended:
         new = datetime.now() - timedelta(hours=24) < current_user.created
         total = Upload.query.count()
-        st = os.statvfs("/")
-        free_space = st.f_bavail * st.f_frsize
-        total_space = st.f_blocks * st.f_frsize
-        used_space = (st.f_blocks - st.f_bfree) * st.f_frsize
+        used_space = StorageInventory.total_storage(db.session)
         return render_template(
             "index-member.html",
             new=new,
             total=total,
             used_space=used_space,
-            free_space=free_space,
-            total_space=total_space,
         )
     return render_template("index.html")
 
