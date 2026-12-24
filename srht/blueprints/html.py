@@ -25,6 +25,7 @@ import urllib
 import re
 import locale
 from collections import defaultdict
+from urllib.parse import unquote, urlparse
 
 html = Blueprint("html", __name__, template_folder="../../templates")
 
@@ -37,6 +38,34 @@ def _render_htmx(full_template: str, partial_template: str, **context):
     if _is_htmx_request():
         return render_template(partial_template, **context)
     return render_template(full_template, **context)
+
+
+def _safe_login_return_to(raw_return_to: str | None) -> str | None:
+    if not raw_return_to:
+        return None
+
+    return_to = raw_return_to
+    for i in range(3):
+        decoded = unquote(return_to)
+        if i == 2 and unquote(decoded) != decoded:
+            return None  # too deeply nested.
+        if decoded == return_to:
+            break
+        return_to = decoded
+
+    # Reject urls that are not relative paths.
+    if not return_to.startswith("/") or return_to.startswith("//"):
+        return None
+    # Reject backslashes and control characters to prevent CRLF injection and various browser quirks
+    if "\\" in return_to or any(ord(char) < 32 for char in return_to):
+        return None
+
+    parsed = urlparse(return_to)
+    # One final safety check to ensure the URL is relative and does not contain a scheme or netloc.
+    if parsed.scheme or parsed.netloc:
+        return None
+
+    return return_to
 
 
 @html.route("/setup", methods=["GET", "POST"])
@@ -124,7 +153,9 @@ def login():
             return redirect("%s://%s/" % (_cfg("protocol"), _cfg("domain")))
         reset = request.args.get("reset") == "1"
         return render_template(
-            "login.html", **{"return_to": request.args.get("return_to"), "reset": reset}
+            "login.html",
+            return_to=_safe_login_return_to(request.args.get("return_to")),
+            reset=reset,
         )
     else:
         username = request.form["username"]
@@ -160,11 +191,9 @@ def login():
                 },
             )
         login_user(user, remember=remember)
-        if "return_to" in request.form and request.form["return_to"]:
-            return_to = urllib.parse.unquote(request.form.get("return_to"))
-            parsed = urllib.parse.urlparse(return_to)
-            if not parsed.netloc and not parsed.scheme:
-                return redirect(return_to)
+        return_to = _safe_login_return_to(request.form.get("return_to"))
+        if return_to:
+            return redirect(return_to)
         return redirect("%s://%s/" % (_cfg("protocol"), _cfg("domain")))
 
 

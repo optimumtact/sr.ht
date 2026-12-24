@@ -76,6 +76,8 @@ COPY emails emails
 COPY manage.py manage.py
 COPY db_schema/updates /migrations
 COPY nginx/basic.conf /etc/nginx/sites-available/default
+COPY nginx/snippets/ /etc/nginx/snippets/srht/
+COPY scripts/start-nginx.sh /app/scripts/start-nginx.sh
 COPY --from=builder /src/static /app/static
 COPY --from=builder /hivemind-v1.1.0-linux-amd64 .
 CMD ["/app/hivemind-v1.1.0-linux-amd64"]
