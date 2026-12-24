@@ -756,6 +756,50 @@ def test_admin_reauth_redirects_job_mutation_posts_to_jobs_view(client, app):
     assert response.headers["HX-Redirect"].endswith("return_to=%2Fadmin%2Fjobs")
 
 
+def test_admin_reauth_preserves_htmx_current_admin_page_and_query(client, app):
+    _create_admin(app)
+    _login_admin_user_session_only(client)
+
+    response = client.post(
+        "/admin/users/1/make-admin",
+        headers={
+            "HX-Request": "true",
+            "HX-Current-URL": "http://localhost/admin/jobs/3?job_status=failed",
+        },
+    )
+
+    assert response.status_code == 401
+    assert response.headers["HX-Redirect"].endswith(
+        "return_to=%2Fadmin%2Fjobs%2F3%3Fjob_status%3Dfailed"
+    )
+
+
+def test_admin_reauth_ignores_external_htmx_current_url(client, app):
+    _create_admin(app)
+    _login_admin_user_session_only(client)
+
+    response = client.post(
+        "/admin/users/1/make-admin",
+        headers={
+            "HX-Request": "true",
+            "HX-Current-URL": "https://elsewhere.example/admin/jobs",
+        },
+    )
+
+    assert response.status_code == 401
+    assert response.headers["HX-Redirect"].endswith("return_to=%2Fadmin%2Fusers")
+
+
+def test_admin_reauth_schedules_mutation_returns_to_schedules(client, app):
+    _create_admin(app)
+    _login_admin_user_session_only(client)
+
+    response = client.post("/admin/schedules/1/update")
+
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("return_to=%2Fadmin%2Fschedules")
+
+
 def test_admin_reauth_sets_strict_cookie(client, app):
     _create_admin(app)
     _login_admin_user_session_only(client)

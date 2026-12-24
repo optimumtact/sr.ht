@@ -1,6 +1,5 @@
 import os
 import re
-import urllib
 from datetime import datetime, timedelta
 from collections import defaultdict
 
@@ -14,7 +13,12 @@ from srht.admin_auth import (
     issue_admin_reauth_cookie,
     verify_admin_reauth_cookie,
 )
-from srht.common import adminreauthrequired, adminrequired, loginrequired
+from srht.common import (
+    _safe_admin_return_to,
+    adminreauthrequired,
+    adminrequired,
+    loginrequired,
+)
 from srht.config import _cfg, _cfgi
 from srht.database import db
 from srht.objects import (
@@ -102,20 +106,6 @@ def _admin_count() -> int:
     return User.query.filter(User.admin).count()
 
 
-def _safe_admin_return_to(raw_return_to: str | None) -> str:
-    if not raw_return_to:
-        return "/admin/uploads"
-
-    return_to = urllib.parse.unquote(raw_return_to)
-    parsed = urllib.parse.urlparse(return_to)
-    if parsed.netloc or parsed.scheme:
-        return "/admin/uploads"
-    if not return_to.startswith("/admin"):
-        return "/admin/uploads"
-
-    return return_to
-
-
 def _validate_new_user(username: str, email: str, password: str):
     errors = []
 
@@ -153,7 +143,7 @@ def admin_login():
     form = AdminLoginForm()
     return_to = _safe_admin_return_to(
         request.args.get("return_to") if request.method == "GET" else request.form.get("return_to")
-    )
+    ) or "/admin/uploads"
 
     if request.method == "GET":
         token = request.cookies.get(ADMIN_REAUTH_COOKIE_NAME)

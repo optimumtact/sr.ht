@@ -1,6 +1,6 @@
 import json
 import os
-import urllib
+import urllib.parse
 from functools import wraps
 from pathlib import Path
 
@@ -72,11 +72,53 @@ def adminrequired(f):
     return wrapper
 
 
+def _safe_admin_return_to(raw_return_to: str | None) -> str | None:
+    if not raw_return_to:
+        return None
+
+    if "\\" in raw_return_to or any(ord(char) < 32 for char in raw_return_to):
+        return None
+    if not raw_return_to.startswith("/") or raw_return_to.startswith("//"):
+        return None
+
+    parsed = urllib.parse.urlparse(raw_return_to)
+    if parsed.scheme or parsed.netloc:
+        return None
+    if parsed.path != "/admin" and not parsed.path.startswith("/admin/"):
+        return None
+
+    return raw_return_to
+
+
 def _admin_reauth_return_target() -> str:
     # Always send users to a browsable admin page when re-auth is triggered from a POST endpoint.
     fallback = "/admin/uploads"
     if request.method != "POST":
         return request.full_path.rstrip("?") or fallback
+
+    # HTMX supplies the current page URL; ordinary form posts generally supply Referer.
+    source_url = request.headers.get("HX-Current-URL") or request.referrer
+    if source_url:
+        try:
+            parsed_source = urllib.parse.urlparse(source_url)
+        except ValueError:
+            parsed_source = None
+
+        if parsed_source is not None:
+            if parsed_source.scheme or parsed_source.netloc:
+                if (
+                    parsed_source.scheme not in {"http", "https"}
+                    or parsed_source.netloc.casefold() != request.host.casefold()
+                ):
+                    parsed_source = None
+
+        if parsed_source is not None:
+            target = parsed_source.path
+            if parsed_source.query:
+                target += "?" + parsed_source.query
+            safe_target = _safe_admin_return_to(target)
+            if safe_target:
+                return safe_target
 
     path = request.path
     if path.startswith("/admin/users"):
@@ -85,6 +127,8 @@ def _admin_reauth_return_target() -> str:
         return "/admin/jobs"
     if path.startswith("/admin/uploads"):
         return "/admin/uploads"
+    if path.startswith("/admin/schedules"):
+        return "/admin/schedules"
     return fallback
 
 

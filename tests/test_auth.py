@@ -202,6 +202,7 @@ def test_member_index_renders_full_page_for_logged_in_user(client, app):
     assert b"<!doctype html>" in response.data
     assert b'id="index-member-content"' in response.data
     assert b"Logged in as member_index" in response.data
+    assert b"of files in storage" not in response.data
 
 
 def test_donate_route_removed(client, app):

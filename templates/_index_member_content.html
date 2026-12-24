@@ -63,7 +63,9 @@
         <p class="text-sm text-slate-500">
             Get support at {{ support }}<br />
             {{ "{:,}".format(total) }} uploads to date<br />
-            {{ used_space}} of files in storage
+            {% if used_space is not none %}
+                {{ used_space }} of files in storage
+            {% endif %}
         </p>
     </div>
 </div>

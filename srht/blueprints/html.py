@@ -135,7 +135,9 @@ def index():
     if current_user and not current_user.suspended:
         new = datetime.now() - timedelta(hours=24) < current_user.created
         total = Upload.query.count()
-        used_space = StorageInventory.total_storage(db.session)
+        used_space = None
+        if db.session.get_bind().dialect.name == "postgresql":
+            used_space = StorageInventory.total_storage(db.session)
         return render_template(
             "index-member.html",
             new=new,
