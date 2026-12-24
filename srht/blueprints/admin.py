@@ -141,9 +141,14 @@ def _validate_new_user(username: str, email: str, password: str):
 @adminrequired
 def admin_login():
     form = AdminLoginForm()
-    return_to = _safe_admin_return_to(
-        request.args.get("return_to") if request.method == "GET" else request.form.get("return_to")
-    ) or "/admin/uploads"
+    return_to = (
+        _safe_admin_return_to(
+            request.args.get("return_to")
+            if request.method == "GET"
+            else request.form.get("return_to")
+        )
+        or "/admin/uploads"
+    )
 
     if request.method == "GET":
         token = request.cookies.get(ADMIN_REAUTH_COOKIE_NAME)
